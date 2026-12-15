@@ -41,11 +41,9 @@
 #include <numeric>
 #include <array>
 
-//using namespace glm;
+#include "Scene.h"
 
-#define MAX_TRIANGLES 20000
-#define MAX_SPHERES 100
-#define MAX_LIGHTS 100
+//using namespace glm;
 
 #define M_PI acos(-1.0)
 
@@ -91,41 +89,6 @@ unsigned int render_thread_count = 0;
 //glm::dvec3 zero_vector = { 0.0, 0.0, 0.0 };
 glm::dvec3 zero_vector{ 0.0 };
 
-struct Vertex
-{
-    double position[3]{};
-    double color_diffuse[3]{};
-    double color_specular[3]{};
-    double normal[3]{};
-    double shininess = 0.0;
-};
-
-
-struct Triangle
-{
-    Vertex v[3]{};
-    glm::dvec3 tri_normal{ 0.0 };
-};
-
-struct Sphere
-{
-  double position[3]{};
-  double color_diffuse[3]{};
-  double color_specular[3]{};
-  double shininess = 0.0;
-  double radius = 0.0;
-
-  glm::dvec3 GetNormal(const glm::dvec3& intersect_point)
-  {
-      return (glm::dvec3(intersect_point.x - position[0], intersect_point.y - position[1], intersect_point.z - position[2]) / radius);
-  }
-};
-
-struct Light
-{
-  double position[3]{};
-  double color[3]{};
-};
 
 struct Ray {
 
@@ -167,20 +130,10 @@ struct Ray {
     double t_val;
 };
 
-Triangle triangles[MAX_TRIANGLES];
-Sphere spheres[MAX_SPHERES];
-Light lights[MAX_LIGHTS];
-double ambient_light[3];
-
-int num_triangles = 0;
-int num_spheres = 0;
-int num_lights = 0;
-
 void plot_pixel_display(int x, int y, unsigned char r, unsigned char g, unsigned char b);
 void plot_pixel_jpeg(int x, int y, unsigned char r, unsigned char g, unsigned char b);
 void plot_pixel(int x, int y, unsigned char r, unsigned char g, unsigned char b);
 
-void Arr2Vec(const double double_arr[], glm::dvec3& vec);
 bool DoesRayIntersectTriangle(const Triangle* tri_check, glm::dvec3 point_to_check);
 void RayIntersectTriangle(const Triangle* in_triangle, Ray& curr_ray);
 void RayIntersectSwphere(const Sphere* in_sphere, Ray& curr_ray);
@@ -580,11 +533,6 @@ void IntersectScene(Ray& ray)
 //unsigned char buffer[render_height][render_width][3];
 std::vector<unsigned char> buffer;
 
-
-void Arr2Vec(const double double_arr[], glm::dvec3& vec)
-{
-    vec = glm::dvec3(double_arr[0], double_arr[1], double_arr[2]);
-}
 
 /// <summary>
 /// Contains Barycentric method of testing to see if a point is contained in a triangle
@@ -1262,187 +1210,6 @@ void save_jpg()
 //}
 
 
-[[noreturn]] void scene_parse_error(const char* message)
-{
-    fprintf(stderr, "Scene parsing error: %s\n", message);
-    exit(EXIT_FAILURE);
-}
-
-void parse_check(const char* expected, const char* found)
-{
-    if (strcasecmp(expected, found) != 0)
-    {
-        fprintf(stderr,
-            "Expected '%s', found '%s'\n",
-            expected, found);
-
-        scene_parse_error("Unexpected property label.");
-    }
-}
-
-void parse_label(FILE* file, const char* expected)
-{
-    char label[100]{};
-
-    if (fscanf(file, " %99s", label) != 1)
-    {
-        scene_parse_error("Failed to read property label.");
-    }
-
-    parse_check(expected, label);
-}
-
-void parse_doubles(FILE* file, const char* check, double p[3])
-{
-    parse_label(file, check);
-
-    if (fscanf(file, "%lf %lf %lf",
-        &p[0], &p[1], &p[2]) != 3)
-    {
-        scene_parse_error("Expected three double values.");
-    }
-
-    printf("%s %lf %lf %lf\n",
-        check, p[0], p[1], p[2]);
-}
-
-void parse_rad(FILE* file, double* r)
-{
-    parse_label(file, "rad:");
-
-    if (fscanf(file, "%lf", r) != 1)
-    {
-        scene_parse_error("Invalid sphere radius.");
-    }
-
-    printf("rad: %f\n", *r);
-}
-
-void parse_shi(FILE* file, double* shi)
-{
-    parse_label(file, "shi:");
-
-    if (fscanf(file, "%lf", shi) != 1)
-    {
-        scene_parse_error("Invalid shininess value.");
-    }
-
-    printf("shi: %f\n", *shi);
-}
-
-
-
-int loadScene(char *argv)
-{
-  FILE* file = fopen(argv, "r");
-
-  if (file == nullptr)
-  {
-      perror(argv);
-      exit(EXIT_FAILURE);
-  }
-
-  int number_of_objects = 0;
-  char type[50]{};
-
-  Triangle t{};
-  Sphere s{};
-  Light l{};
-
-  if (fscanf(file, "%d", &number_of_objects) != 1 ||
-      number_of_objects < 0)
-  {
-      scene_parse_error("Invalid number of scene objects.");
-  }
-
-  printf("number of objects: %d\n", number_of_objects);
-
-  parse_doubles(file, "amb:", ambient_light);
-
-  for(int i=0; i<number_of_objects; i++)
-  {
-
-    if (fscanf(file, " %49s", type) != 1)
-    {
-        scene_parse_error("Failed to read object type.");
-    }
-
-
-    printf("%s\n",type);
-
-    if(strcasecmp(type,"triangle")==0)
-    {
-      printf("found triangle\n");
-      for(int j=0;j < 3;j++)
-      {
-        parse_doubles(file,"pos:",t.v[j].position);
-        parse_doubles(file,"nor:",t.v[j].normal);
-        parse_doubles(file,"dif:",t.v[j].color_diffuse);
-        parse_doubles(file,"spe:",t.v[j].color_specular);
-        parse_shi(file,&t.v[j].shininess);
-      }
-
-      //get the three vertices of the triangle
-      glm::dvec3 a_vertex, b_vertex, c_vertex;
-
-      Arr2Vec(t.v[0].position, a_vertex);
-      Arr2Vec(t.v[1].position, b_vertex);
-      Arr2Vec(t.v[2].position, c_vertex);
-
-      //get the trinagle's normal
-      t.tri_normal = normalize(cross((b_vertex - a_vertex), (c_vertex - a_vertex)));
-
-      if(num_triangles == MAX_TRIANGLES)
-      {
-        printf("too many triangles, you should increase MAX_TRIANGLES!\n");
-        exit(0);
-      }
-      triangles[num_triangles++] = t;
-    }
-    else if(strcasecmp(type,"sphere")==0)
-    {
-      printf("found sphere\n");
-
-      parse_doubles(file,"pos:",s.position);
-      parse_rad(file,&s.radius);
-      parse_doubles(file,"dif:",s.color_diffuse);
-      parse_doubles(file,"spe:",s.color_specular);
-      parse_shi(file,&s.shininess);
-
-      if(num_spheres == MAX_SPHERES)
-      {
-        printf("too many spheres, you should increase MAX_SPHERES!\n");
-        exit(0);
-      }
-      spheres[num_spheres++] = s;
-    }
-    else if(strcasecmp(type,"light")==0)
-    {
-      printf("found light\n");
-      parse_doubles(file,"pos:",l.position);
-      parse_doubles(file,"col:",l.color);
-
-      if(num_lights == MAX_LIGHTS)
-      {
-        printf("too many lights, you should increase MAX_LIGHTS!\n");
-        exit(0);
-      }
-      lights[num_lights++] = l;
-    }
-    else
-    {
-      printf("unknown type in scene description:\n%s\n",type);
-      exit(0);
-    }
-  }
-
-  if (fclose(file) != 0)
-  {
-      scene_parse_error("Failed to close scene file.");
-  }
-
-  return 0;
-}
 
 void display()
 {
