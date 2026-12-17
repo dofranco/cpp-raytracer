@@ -42,6 +42,7 @@
 #include <array>
 
 #include "Scene.h"
+#include "Intersection.h"
 
 //using namespace glm;
 
@@ -90,53 +91,9 @@ unsigned int render_thread_count = 0;
 glm::dvec3 zero_vector{ 0.0 };
 
 
-struct Ray {
-
-    Ray() : ray_color(zero_vector),
-        tri_intersect(nullptr),
-        sph_intersect(nullptr),
-        intersect_point( -1, -1, -1 ),
-        t_val(0) 
-    {};
-    
-    //constructor
-    Ray(glm::dvec3 in_orig, glm::dvec3 in_dir)
-    {
-        ray_origin = in_orig;
-        ray_direction = glm::normalize(in_dir);
-        ray_color = zero_vector;
-        tri_intersect = nullptr;
-        sph_intersect = nullptr;
-        intersect_point = { -1, -1, -1 };
-        t_val = 0.0;
-    }
-
-    //setter
-    void Set_Ray(glm::dvec3 origin_set, glm::dvec3 dir_set) 
-    {
-        ray_origin = origin_set;
-        ray_direction = glm::normalize(dir_set);
-    }
-
-    //data section
-    glm::dvec3 ray_origin;
-    glm::dvec3 ray_direction;
-    glm::dvec3 intersect_point;
-    glm::dvec3 ray_color;
-
-    Triangle* tri_intersect;
-    Sphere* sph_intersect;
-
-    double t_val;
-};
-
 void plot_pixel_display(int x, int y, unsigned char r, unsigned char g, unsigned char b);
 void plot_pixel_jpeg(int x, int y, unsigned char r, unsigned char g, unsigned char b);
 void plot_pixel(int x, int y, unsigned char r, unsigned char g, unsigned char b);
-
-bool DoesRayIntersectTriangle(const Triangle* tri_check, glm::dvec3 point_to_check);
-void RayIntersectTriangle(const Triangle* in_triangle, Ray& curr_ray);
-void RayIntersectSwphere(const Sphere* in_sphere, Ray& curr_ray);
 
 struct CameraSampling
 {
@@ -520,7 +477,7 @@ void IntersectScene(Ray& ray)
     else
     {
         RayIntersectTriangle(nullptr, ray);
-        RayIntersectSwphere(nullptr, ray);
+        RayIntersectSphere(nullptr, ray);
     }
 }
 
@@ -532,43 +489,6 @@ void IntersectScene(Ray& ray)
 
 //unsigned char buffer[render_height][render_width][3];
 std::vector<unsigned char> buffer;
-
-
-/// <summary>
-/// Contains Barycentric method of testing to see if a point is contained in a triangle
-/// </summary>
-/// <param name="tri_check"> -- the triangle to check </param> 
-/// <param name="point_to_check" -- the point to check></param>
-/// <returns></returns>
-bool DoesRayIntersectTriangle(const Triangle* tri_check, glm::dvec3 point_to_check)
-{
-    //get the three vertices of the triangle
-    glm::dvec3 a_vertex, b_vertex, c_vertex;
-
-    Arr2Vec(tri_check->v[0].position, a_vertex);
-    Arr2Vec(tri_check->v[1].position, b_vertex);
-    Arr2Vec(tri_check->v[2].position, c_vertex);
-
-    //first, ensure that the intersection happens inside the triangle
-    glm::dvec3 first_vector = c_vertex - a_vertex;
-    glm::dvec3 second_vector = b_vertex - a_vertex;
-
-    //get all dots
-    double first_d_point = dot(first_vector, point_to_check);
-    double second_d_point = dot(second_vector, point_to_check);
-    double first_d_first = dot(first_vector, first_vector);
-    double first_d_second = dot(first_vector, second_vector);
-    double second_d_second = dot(second_vector, second_vector);
-
-    // barycentric calc
-    double area = (first_d_first * second_d_second - first_d_second * first_d_second);
-    double a_val = (second_d_second * first_d_point - first_d_second * second_d_point) / area;
-    double b_val = (first_d_first * second_d_point - first_d_second * first_d_point) / area;
-
-    // Check if point is in triangle
-    return ((a_val + b_val < 1.0) && (a_val >= 0) && (b_val >= 0));
-}
-
 
 
 /// <summary>
@@ -615,167 +535,6 @@ void InitRays()
 }
 
 
-/// <summary>
-/// Calculates using the barycentric coordinate method
-/// </summary>
-/// <param name="triangle"></param>
-/// <param name="curr_point" - the point the examine></param>
-/// <param name="bary_c_val" - output parameter that will contain the barycentric values></param>
-void GetBarycentricVal(const Triangle& triangle, const glm::dvec3 curr_point, glm::dvec3& bary_c_val)
-{
-    glm::dvec3 a_vert, b_vert, c_vert;
-
-    Arr2Vec(triangle.v[0].position, a_vert);
-    Arr2Vec(triangle.v[1].position, b_vert);
-    Arr2Vec(triangle.v[2].position, c_vert);
-
-    glm::dvec3 first_side = b_vert - a_vert;
-    glm::dvec3 second_side = c_vert - a_vert;
-    glm::dvec3 vec_to_point = curr_point - a_vert;
-
-    double point_d_first = dot(vec_to_point, first_side);
-    double point_d_second = dot(vec_to_point, second_side);
-    double first_d_first = dot(first_side, first_side);
-    double first_d_sec = dot(first_side, second_side);
-    double second_d_second = dot(second_side, second_side);
-
-    //get the dot calculation
-    double calc = first_d_first * second_d_second - first_d_sec * first_d_sec;
-
-    bary_c_val.y = ((second_d_second * point_d_first) - (first_d_sec * point_d_second)) / calc;
-    bary_c_val.z = ((first_d_first * point_d_second) - (first_d_sec * point_d_first)) / calc;
-    bary_c_val.x = 1.0 - bary_c_val.z - bary_c_val.y;
-}
-
-/// <summary>
-/// checking to see if the ray intersects with a triangle
-//  if so, then update the rays triangle pointer, t value of when intersection occurs
-//  and the point on the triangle that intersection takes place
-/// </summary>
-/// <param name="triangle" a pointer to a triangle that the ray intersected with, if no intersection; nullptr></param>
-/// <param name="curr_ray" the ray to be calculated></param>
-void RayIntersectTriangle(const Triangle* in_triangle, Ray& curr_ray) 
-{
-    //loop through all thriangles...
-    for (int i = 0; i < num_triangles; i++) 
-    {
-        Triangle* this_triangle = &triangles[i];
-
-        //...ensuring not to check the trinagle the ray already intersected with
-        // if no intersection, [triangle] will be nullptr
-        if (this_triangle != in_triangle) 
-        {
-            //get any arbitrary vertex of a triangle
-            glm::dvec3 arb;
-
-            Arr2Vec(this_triangle->v[0].position, arb);
-
-            //ensuring that there is no orthogonallity
-            if (dot(this_triangle->tri_normal, curr_ray.ray_direction) != 0) 
-            {
-                //getting a potential t value by dotting the triangles normal with a vector from an arbitrary point on the triangle
-                //and the origin of the ray, dividing it by the angle between the normal and the direction of the ray.
-                double new_t_val = dot(this_triangle->tri_normal, arb - curr_ray.ray_origin) / 
-                                  (dot(this_triangle->tri_normal, curr_ray.ray_direction));
-
-                //if the t is in "front" of the ray and 
-                //if there is no current intersection or if this current t value is closer to the ray's origin
-                if (new_t_val > 0.0 &&
-                    (curr_ray.t_val == 0.0 || new_t_val < curr_ray.t_val))
-                {
-                    if(DoesRayIntersectTriangle(this_triangle, curr_ray.ray_origin + new_t_val * curr_ray.ray_direction - arb))
-                    {
-                        curr_ray.tri_intersect = this_triangle;
-                        curr_ray.sph_intersect = nullptr;
-
-                        curr_ray.t_val = new_t_val;
-                        curr_ray.intersect_point = curr_ray.ray_origin + (curr_ray.t_val * curr_ray.ray_direction);
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// <summary>
-/// Calculates intersection between a ray and a sphere. 
-/// if intersection takes place, the ray is updated with the correct
-/// intersection values and sphere pointer
-/// </summary>
-/// <param name="in_sphere"></param>
-/// <param name="ray"></param>
-void RayIntersectSwphere(const Sphere* in_sphere, Ray& curr_ray)
-{
-    for (int i = 0; i < num_spheres; i++)
-    {
-        Sphere* this_sphere = &spheres[i];
-
-        if (this_sphere != in_sphere)
-        {
-            glm::dvec3 sphere_pos;
-            //double new_t_val;
-
-            Arr2Vec(this_sphere->position, sphere_pos);
-
-            double b_calc = 2 * (curr_ray.ray_direction.x * (curr_ray.ray_origin.x - sphere_pos.x) +
-                curr_ray.ray_direction.y * (curr_ray.ray_origin.y - sphere_pos.y) +
-                curr_ray.ray_direction.z * (curr_ray.ray_origin.z - sphere_pos.z));
-
-            double c_calc = pow((curr_ray.ray_origin.x - sphere_pos.x), 2) +
-                pow((curr_ray.ray_origin.y - sphere_pos.y), 2) +
-                pow((curr_ray.ray_origin.z - sphere_pos.z), 2) -
-                pow(this_sphere->radius, 2);
-
-            //double b_plus = (-b_calc + sqrt(pow(b_calc, 2) - 4 * c_calc)) / 2.0;
-            //double b_minus = (-b_calc - sqrt(pow(b_calc, 2) - 4 * c_calc)) / 2.0;
-
-            //if (b_plus > b_minus)
-            //{
-            //    if (b_minus > 0) new_t_val = b_minus;
-            //    else if (b_plus > 0) new_t_val = b_plus;
-            //    else new_t_val = -100.0;
-            //}
-            //else
-            //{
-            //    if (b_plus > 0) new_t_val = b_plus;
-            //    else if (b_minus > 0) new_t_val = b_minus;
-            //    else new_t_val = -100.0;
-            //}
-
-
-            /*Correct handling of missed spheres: We skip intersections when the discriminant is negative.
-            - Simpler selection: Since t_near is always less than or equal to t_far, we don't need the original nested comparisons.
-            - Proper handling of rays starting inside spheres: If the near intersection is behind the ray origin, 
-                we use the farther intersection.*/
-            double discriminant = b_calc * b_calc - 4.0 * c_calc;
-
-            // A negative discriminant means the ray misses the sphere.
-            if (discriminant < 0.0)
-            {
-                continue;
-            }
-
-            // Calculate the two intersection distances.
-            double sqrt_discriminant = std::sqrt(discriminant);
-
-            double t_near = (-b_calc - sqrt_discriminant) / 2.0;
-            double t_far = (-b_calc + sqrt_discriminant) / 2.0;
-
-            // Select the nearest intersection in front of the ray.
-            double new_t_val = t_near > 0.0 ? t_near : t_far;
-
-            if (new_t_val > 0.0 &&
-                (curr_ray.t_val == 0.0 || new_t_val < curr_ray.t_val))
-            {
-                curr_ray.sph_intersect = this_sphere;
-                curr_ray.tri_intersect = nullptr;
-
-                curr_ray.t_val = new_t_val;
-                curr_ray.intersect_point = curr_ray.ray_origin + (curr_ray.t_val * curr_ray.ray_direction);
-            }
-        }
-    }
-}
 
 
 /// <summary>
@@ -869,7 +628,13 @@ void GetShadowRay(Ray& curr_ray)
                     Arr2Vec(vertices[1].color_specular, b_spec);
                     Arr2Vec(vertices[2].color_specular, c_spec);
                         
-                    GetBarycentricVal(*triangle, curr_ray.intersect_point, bary_c_val);
+                    if (!GetBarycentricVal(
+                        *triangle,
+                        curr_ray.intersect_point,
+                        bary_c_val))
+                    {
+                        continue;
+                    }
 
                     alpha = vertices[0].shininess * bary_c_val.x + 
                             vertices[1].shininess * bary_c_val.y + 

@@ -165,7 +165,28 @@ int loadScene(char* argv)
             Arr2Vec(t.v[2].position, c_vertex);
 
             //get the trinagle's normal
-            t.tri_normal = normalize(cross((b_vertex - a_vertex), (c_vertex - a_vertex)));
+            glm::dvec3 edge1 = b_vertex - a_vertex;
+            glm::dvec3 edge2 = c_vertex - a_vertex;
+
+            glm::dvec3 normal = glm::cross(edge1, edge2);
+
+            double normal_length_squared = glm::dot(normal, normal);
+            double edge_scale =
+                glm::dot(edge1, edge1) * glm::dot(edge2, edge2);
+
+            // Reject triangles with insufficient area for stable calculations.
+            if (!std::isfinite(normal_length_squared) ||
+                !std::isfinite(edge_scale) ||
+                edge_scale <= 0.0 ||
+                normal_length_squared <= 1e-12 * edge_scale)
+            {
+                fprintf(stderr,
+                    "Scene error: Degenerate triangle encountered.\n");
+
+                exit(EXIT_FAILURE);
+            }
+
+            t.tri_normal = normal / std::sqrt(normal_length_squared);
 
             if (num_triangles == MAX_TRIANGLES)
             {
