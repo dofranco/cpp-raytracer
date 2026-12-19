@@ -92,6 +92,7 @@ copy /Y "$(ProjectDir)..\external\glew-1.13.0\bin\Release\Win32\glew32.dll" "$(T
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\external\imageIO\imageIO.cpp" />
+    <ClCompile Include="BVH.cpp" />
     <ClCompile Include="Intersection.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Scene.cpp" />
@@ -99,6 +100,7 @@ copy /Y "$(ProjectDir)..\external\glew-1.13.0\bin\Release\Win32\glew32.dll" "$(T
   <ItemGroup>
     <ClInclude Include="..\external\imageIO\imageFormats.h" />
     <ClInclude Include="..\external\imageIO\imageIO.h" />
+    <ClInclude Include="BVH.h" />
     <ClInclude Include="Intersection.h" />
     <ClInclude Include="Scene.h" />
   </ItemGroup>
