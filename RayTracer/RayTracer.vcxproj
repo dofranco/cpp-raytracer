@@ -95,6 +95,7 @@ copy /Y "$(ProjectDir)..\external\glew-1.13.0\bin\Release\Win32\glew32.dll" "$(T
     <ClCompile Include="BVH.cpp" />
     <ClCompile Include="Intersection.cpp" />
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="Renderer.cpp" />
     <ClCompile Include="Scene.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -102,6 +103,7 @@ copy /Y "$(ProjectDir)..\external\glew-1.13.0\bin\Release\Win32\glew32.dll" "$(T
     <ClInclude Include="..\external\imageIO\imageIO.h" />
     <ClInclude Include="BVH.h" />
     <ClInclude Include="Intersection.h" />
+    <ClInclude Include="Renderer.h" />
     <ClInclude Include="Scene.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
